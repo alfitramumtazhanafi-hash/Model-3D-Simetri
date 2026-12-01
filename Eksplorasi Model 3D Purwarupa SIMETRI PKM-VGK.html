@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIMETRI 3D — Eksplorasi Purwarupa Mainan Antropometri Pintar (PKM-VGK)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        h1, h2, h3, .font-display {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            background: radial-gradient(circle at 50% 42%, #ffffff 0%, #eef4f4 55%, #dce7e7 100%);
+        }
+        /* Hotspot 3D Pins */
+        .hotspot-pin {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            z-index: 15;
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s ease;
+            cursor: pointer;
+        }
+        .hotspot-pin:hover {
+            transform: translate(-50%, -50%) scale(1.15);
+            z-index: 25;
+        }
+        .hotspot-pin.active .pin-core {
+            background-color: #e88b76;
+            color: #ffffff;
+            border-color: #ffffff;
+            box-shadow: 0 0 0 5px rgba(232, 139, 118, 0.35), 0 8px 20px rgba(0,0,0,0.2);
+        }
+        .pin-pulse {
+            animation: pulseRing 2.2s infinite cubic-bezier(0.215, 0.61, 0.355, 1);
+        }
+        @keyframes pulseRing {
+            0% { transform: scale(0.9); opacity: 0.75; }
+            75% { transform: scale(1.85); opacity: 0; }
+            100% { transform: scale(1.85); opacity: 0; }
+        }
+
+        /* Custom Scrollbar for Inspector Panel */
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.03);
+            border-radius: 999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(105, 181, 178, 0.45);
+            border-radius: 999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(105, 181, 178, 0.75);
+        }
+
+        /* Glassmorphism panels */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.75);
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased">
+
+    <!-- 3D Viewport Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Floating 3D Hotspot Pins Layer -->
+    <div id="hotspots-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+    <!-- Top Header HUD -->
+    <header class="fixed top-3 left-3 right-3 sm:top-4 sm:left-4 sm:right-4 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <!-- Brand Badge -->
+        <div class="glass-panel rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-lg shadow-slate-900/5 pointer-events-auto flex items-center gap-3 max-w-full">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#69b5b2] to-[#4a9491] flex items-center justify-center text-white shadow-inner shrink-0">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                </svg>
+            </div>
+            <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                    <h1 class="font-display font-extrabold text-base sm:text-lg tracking-tight text-slate-800 leading-none">SIMETRI 3D</h1>
+                    <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#e88b76]/15 text-[#c85d46] border border-[#e88b76]/30">PKM-VGK</span>
+                </div>
+                <p class="text-[11px] sm:text-xs text-slate-500 truncate mt-0.5">Purwarupa Mainan Antropometri Interaktif & Sensor Biometrik</p>
+            </div>
+        </div>
+
+        <!-- Mode Controls (X-Ray & Live Scan Simulation) -->
+        <div class="glass-panel rounded-2xl p-1.5 shadow-lg shadow-slate-900/5 pointer-events-auto flex items-center gap-1.5 flex-wrap">
+            <!-- X-Ray Toggle -->
+            <button id="btn-xray" onclick="toggleXRay()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all bg-slate-100 hover:bg-slate-200 text-slate-700">
+                <svg class="w-4 h-4 text-[#4a9491]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                </svg>
+                <span>Mode X-Ray Sensor</span>
+            </button>
+
+            <!-- Simulate Scan Button -->
+            <button id="btn-simulate" onclick="triggerScanSimulation()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all bg-gradient-to-r from-[#69b5b2] to-[#4e9c99] hover:from-[#5aa6a3] hover:to-[#418986] text-white shadow-sm">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                </svg>
+                <span id="btn-simulate-text">Simulasi Ukur Balita</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Left Quick Component Navigator (Desktop) & Bottom Bar (Mobile) -->
+    <aside class="fixed left-3 sm:left-4 top-20 sm:top-24 z-20 hidden lg:flex flex-col gap-2 w-64 pointer-events-none">
+        <div class="glass-panel rounded-2xl p-3 shadow-lg shadow-slate-900/5 pointer-events-auto">
+            <div class="flex items-center justify-between px-1 mb-2">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Komponen & Sensor (Klik)</span>
+                <span class="text-[10px] font-semibold text-[#4a9491] bg-[#69b5b2]/15 px-2 py-0.5 rounded-full">6 Bagian</span>
+            </div>
+            <div id="desktop-part-list" class="flex flex-col gap-1.5">
+                <!-- Populated by JS -->
+            </div>
+        </div>
+
+        <!-- Interaction Hint -->
+        <div class="glass-panel rounded-2xl p-3 shadow-md shadow-slate-900/5 pointer-events-auto text-[11px] text-slate-600 space-y-1.5">
+            <div class="font-semibold text-slate-700 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-[#69b5b2]"></span>
+                Panduan Kontrol 3D
+            </div>
+            <p>• <strong>Geser / Seret:</strong> Putar model 360°</p>
+            <p>• <strong>Scroll / Cubit:</strong> Perbesar / perkecil</p>
+            <p>• <strong>Klik Bagian / Pin:</strong> Lihat fungsi & kesesuaian proposal PKM</p>
+        </div>
+    </aside>
+
+    <!-- Right / Bottom Inspection Drawer -->
+    <section id="inspector-panel" class="fixed z-20 transition-all duration-300 ease-out
+        bottom-16 left-3 right-3 max-h-[54vh]
+        sm:bottom-auto sm:top-24 sm:left-auto sm:right-4 sm:w-[390px] sm:max-h-[calc(100vh-145px)]
+        glass-panel rounded-2xl shadow-xl shadow-slate-900/10 flex flex-col overflow-hidden">
+        
+        <!-- Drawer Header -->
+        <div class="px-4 py-3 border-b border-slate-200/70 flex items-start justify-between gap-2 bg-white/60 shrink-0">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <span id="part-badge-num" class="w-7 h-7 rounded-xl bg-[#e88b76] text-white font-display font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">1</span>
+                <div class="min-w-0">
+                    <span id="part-category" class="text-[10px] font-bold uppercase tracking-wider text-[#4a9491] block">Modul Antarmuka Publik</span>
+                    <h2 id="part-title" class="font-display font-bold text-sm sm:text-base text-slate-800 leading-snug truncate">Layar OLED Mini (Bebas Stigma)</h2>
+                </div>
+            </div>
+            <button onclick="toggleInspectorCollapse()" id="btn-collapse-inspector" title="Perkecil/Perluas Panel" class="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-500 transition-colors shrink-0">
+                <svg id="icon-collapse" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Drawer Scrollable Body -->
+        <div id="inspector-body" class="p-4 overflow-y-auto custom-scroll space-y-3.5 text-xs sm:text-[13px] leading-relaxed">
+            <!-- Sub-navigation pills on mobile/tablet -->
+            <div class="flex lg:hidden gap-1.5 overflow-x-auto pb-1 no-scrollbar" id="mobile-part-pills"></div>
+
+            <!-- Live Simulation Comparison Card (Shown dynamically during/after simulation or when OLED selected) -->
+            <div id="dual-architecture-card" class="rounded-xl border border-[#69b5b2]/40 bg-gradient-to-br from-[#f2e6cf]/45 to-[#69b5b2]/10 p-3 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        Simulasi Data Dual-Display SIMETRI
+                    </span>
+                    <div class="flex rounded-lg bg-white/80 p-0.5 border border-slate-200 text-[10px] font-semibold">
+                        <button id="age-0-24" onclick="setAgeGroup('0-24')" class="px-2 py-0.5 rounded-md bg-[#69b5b2] text-white transition-all">0–24 Bln (PB)</button>
+                        <button id="age-24-plus" onclick="setAgeGroup('24+')" class="px-2 py-0.5 rounded-md text-slate-600 hover:text-slate-900 transition-all">&gt;24 Bln (TB)</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 pt-0.5">
+                    <!-- Toy Screen View -->
+                    <div class="rounded-lg bg-slate-900 text-emerald-300 p-2.5 font-mono border border-slate-700 shadow-inner">
+                        <div class="text-[9px] uppercase tracking-wider text-slate-400 font-sans font-semibold mb-1">1. Layar di Mainan (Publik)</div>
+                        <div id="sim-toy-height" class="text-sm font-bold text-white">PB: 75.7 cm</div>
+                        <div id="sim-toy-weight" class="text-sm font-bold text-cyan-300">BB: 9.6 kg</div>
+                        <div class="text-[9px] text-emerald-400/90 font-sans mt-1">✓ Tanpa Z-Score / Label Stigma</div>
+                    </div>
+
+                    <!-- Companion App View -->
+                    <div class="rounded-lg bg-white p-2.5 border border-slate-200 shadow-sm">
+                        <div class="text-[9px] uppercase tracking-wider text-[#4a9491] font-bold mb-1">2. Aplikasi Kader (Privat)</div>
+                        <div id="sim-app-zscore" class="text-[11px] font-bold text-slate-800">PB/U: 0.0 SD (Normal)</div>
+                        <div id="sim-app-strong" class="text-[10px] text-slate-600 mt-0.5">STRONGkids: Skor 0 (Rendah)</div>
+                        <div id="sim-app-ai" class="text-[9px] font-semibold text-emerald-600 mt-1">AI 3-6 Bln: Kurva Optimal</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 1: Fungsi Utama -->
+            <div class="rounded-xl bg-white/80 p-3 border border-slate-200/70">
+                <h3 class="text-[11px] font-bold uppercase tracking-wider text-[#4a9491] mb-1 flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    Fungsi & Parameter yang Ditampilkan
+                </h3>
+                <p id="part-function" class="text-slate-700"></p>
+            </div>
+
+            <!-- Section 2: Mekanisme Kerja -->
+            <div class="rounded-xl bg-white/80 p-3 border border-slate-200/70">
+                <h3 class="text-[11px] font-bold uppercase tracking-wider text-[#d9725b] mb-1 flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    Mekanisme Kerja Teknis
+                </h3>
+                <p id="part-mechanism" class="text-slate-700"></p>
+            </div>
+
+            <!-- Section 3: Kesesuaian Proposal PKM-VGK -->
+            <div class="rounded-xl bg-[#f2e6cf]/40 p-3 border border-[#e5d2ad]">
+                <h3 class="text-[11px] font-bold uppercase tracking-wider text-amber-800 mb-1 flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                    Kesesuaian dengan Proposal PKM-VGK
+                </h3>
+                <p id="part-proposal" class="text-slate-700"></p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Bottom Camera Angle Bar -->
+    <footer class="fixed bottom-3 left-3 right-3 z-20 flex justify-center pointer-events-none">
+        <div class="glass-panel rounded-2xl px-2 py-1.5 shadow-lg shadow-slate-900/10 pointer-events-auto flex items-center gap-1 overflow-x-auto max-w-full">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2 hidden sm:inline">Sudut Kamera:</span>
+            <button onclick="focusCameraPreset('hero')" class="cam-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-[#69b5b2] text-white transition-all whitespace-nowrap">Tampak 3/4</button>
+            <button onclick="focusCameraPreset('oled')" class="cam-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 transition-all whitespace-nowrap">Layar OLED</button>
+            <button onclick="focusCameraPreset('handlebar')" class="cam-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 transition-all whitespace-nowrap">Gagang & Postur</button>
+            <button onclick="focusCameraPreset('arch')" class="cam-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 transition-all whitespace-nowrap">Sensor Tinggi</button>
+            <button onclick="focusCameraPreset('base')" class="cam-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 transition-all whitespace-nowrap">Alas & Load Cell</button>
+            <button onclick="focusCameraPreset('internal')" class="cam-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 transition-all whitespace-nowrap">Modul IoT BLE</button>
+        </div>
+    </footer>
+
+    <!-- Toast Notification Banner -->
+    <div id="toast-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-300">
+        <div class="bg-slate-900/90 text-white text-xs font-medium px-4 py-2 rounded-full shadow-lg flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+            <span id="toast-text">Memindai parameter biometrik balita...</span>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. DATA SPESIFIKASI KOMPONEN SESUAI PROPOSAL PKM-VGK SIMETRI
+        // =========================================================================
+        const PARTS_DATA = [
+            {
+                id: 'oled',
+                num: 1,
+                shortName: 'Layar OLED Mini',
+                category: 'Arsitektur Pemisahan Tampilan (Bebas Stigma)',
+                title: 'Layar OLED Mini Konsol Depan',
+                cameraPreset: 'oled',
+                hotspotOffset: new THREE.Vector3(0, 1.38, 1.48),
+                functionText: 'Hanya menampilkan parameter fisik mentah hasil pembacaan sensor secara real-time, yaitu Panjang Badan (PB) atau Tinggi Badan (TB) dalam satuan cm dan Berat Badan (BB) dalam satuan kg—tanpa memunculkan nilai Z-Score maupun label status gizi ("Stunting" / "Gizi Kurang").',
+                mechanismText: 'Panel OLED kontras tinggi terintegrasi rapat pada dada depan bodi mainan. Begitu sensor beban dan sensor jarak mencapai kestabilan pembacaan dalam hitungan detik, mikrokontroler mengunci angka BB dan PB/TB di layar agar mudah diverifikasi kader, sekaligus mengirimkan paket data terenkripsi ke aplikasi pendamping.',
+                proposalText: 'Menerapkan "Arsitektur Pemisahan Fungsi" pada proposal SIMETRI untuk melindungi psikologis orang tua dari stigma sosial di ruang terbuka Posyandu serta menjamin kader tetap menggunakan aplikasi pendamping sebagai pusat analisis Z-Score (PMK No. 2 Tahun 2020) dan edukasi positif.'
+            },
+            {
+                id: 'handlebar',
+                num: 2,
+                shortName: 'Gagang Pegangan',
+                category: 'Koreksi Postur & Ergonomi Ramah Balita',
+                title: 'Gagang Pegangan Ergonomis & Kepala Karakter',
+                cameraPreset: 'handlebar',
+                hotspotOffset: new THREE.Vector3(0.88, 2.22, 1.05),
+                functionText: 'Menjadi titik tumpu genggaman alami kedua tangan balita saat duduk maupun berdiri bermain, dilengkapi cincin sensor sentuh (grip trigger) dan stimulus visual karakter ramah anak agar balita tenang, tersenyum, dan tidak meronta.',
+                mechanismText: 'Posisi dan tinggi gagang kuning bertekstur anti-slip dirancang secara ergonomis sehingga ketika balita menggenggam kedua gagang sambil menatap wajah karakter di depannya, tulang punggung otomatis tegak, lutut tidak menekuk, dan posisi kepala sejajar bidang Frankfort. Sensor sentuh pada gagang juga menjadi pemicu otomatis bahwa anak sudah dalam posisi siap ukur.',
+                proposalText: 'Menjawab masalah sensitivitas ekstrem kurva WHO pada anak <24 bulan di mana galat teknis 1,5–2 cm akibat lutut menekuk atau kepala tidak sejajar bidang Frankfort dapat menggeser Z-Score sebesar 0,6–0,8 SD dan memicu kasus negatif palsu (false negative) selama 1000 HPK.'
+            },
+            {
+                id: 'arch',
+                num: 3,
+                shortName: 'Sensor Tinggi Atas',
+                category: 'Sensor Antropometri Vertikal Otomatis',
+                title: 'Lengkungan Sensor Jarak Optik / Ultrasonik',
+                cameraPreset: 'arch',
+                hotspotOffset: new THREE.Vector3(0, 3.65, -0.25),
+                functionText: 'Mengukur Panjang Badan (PB) untuk balita usia 0–24 bulan atau Tinggi Badan (TB) untuk anak usia di atas 24 bulan secara otomatis dalam hitungan detik tanpa papan ukur klinis yang menakutkan.',
+                mechanismText: 'Lengkungan struktural di belakang sandaran mengarah tepat ke atas titik pusat dudukan/pijakan. Lensa sensor jarak optik (Time-of-Flight) / ultrasonik presisi tinggi memancarkan gelombang ukur vertikal ke puncak kepala (vertex) balita, kemudian algoritma mengkompensasi tinggi dudukan serta menerapkan koreksi standar ±0,7 cm secara otomatis apabila posisi pengukuran berbeda dari standar usia.',
+                proposalText: 'Menggantikan fungsi infantometer dan stadiometer konvensional yang kaku, memicu tangisan balita, serta membutuhkan dua petugas terlatih pada permukaan rata.'
+            },
+            {
+                id: 'seat',
+                num: 4,
+                shortName: 'Dudukan & Sandaran',
+                category: 'Stabilisator Panggul & Kalibrasi Postur',
+                title: 'Dudukan Kontur & Sandaran Punggung Ergonomis',
+                cameraPreset: 'hero',
+                hotspotOffset: new THREE.Vector3(0, 1.62, -0.25),
+                functionText: 'Menopang tubuh balita dengan nyaman dan aman seperti wahana permainan kuda-kudaan, sekaligus menjaga sumbu vertikal tubuh tetap lurus di bawah titik fokus sensor tinggi.',
+                mechanismText: 'Permukaan dudukan berbentuk pelana berkontur lembut (material plastik tebal bebas BPA / BPA-free) dengan sandaran belakang melengkung yang menahan posisi panggul agar tidak bergeser maju-mundur saat pemindaian berlangsung. Gaya tekan dari dudukan diteruskan langsung ke rangka sensor beban di bawahnya.',
+                proposalText: 'Mengubah pengalaman pengukuran klinis yang menegangkan menjadi aktivitas bermain yang menyenangkan, sehingga meningkatkan angka partisipasi kunjungan balita ke Posyandu (D/S).'
+            },
+            {
+                id: 'base',
+                num: 5,
+                shortName: 'Alas & Load Cell',
+                category: 'Platform Timbang Stabil & Presisi',
+                title: 'Alas Pijakan Datar Anti-Slip & 4 Sensor Load Cell',
+                cameraPreset: 'base',
+                hotspotOffset: new THREE.Vector3(0.95, 0.35, 0.35),
+                functionText: 'Mengukur Berat Badan (BB) balita secara presisi baik saat anak duduk di atas mainan maupun saat berdiri di atas pijakan kaki samping, tanpa terpengaruh gerakan kecil.',
+                mechanismText: 'Berbeda dari mainan kuda goyang biasa, bagian bawah SIMETRI didesain sebagai platform datar lebar dengan pad pijakan kaki hijau bertekstur anti-slip. Di dalamnya tertanam 4 buah sensor beban presisi (strain-gauge load cell) di setiap sudut yang terhubung ke modul ADC 24-bit (HX711) dengan filter peredam getaran (moving-average filter) untuk mengunci angka BB akurat.',
+                proposalText: 'Menyatukan fungsi timbangan dacin/digital terpisah ke dalam satu unit mainan pintar portabel, sekaligus menghilangkan kesalahan pembulatan angka subjektif (digit preference) dan salah salin data ke buku KIA / e-PPGBM.'
+            },
+            {
+                id: 'internal',
+                num: 6,
+                shortName: 'Modul IoT BLE & Baterai',
+                category: 'Konektivitas AI & Alur Rujukan PAGT',
+                title: 'Mikrokontroler BLE, Baterai Portabel & Integrasi AI',
+                cameraPreset: 'internal',
+                hotspotOffset: new THREE.Vector3(0, 1.05, 0.15),
+                functionText: 'Menghubungkan perangkat mainan pintar SIMETRI secara nirkabel (Bluetooth Low Energy) ke Aplikasi Pendamping SIMETRI di ponsel kader serta menyuplai daya baterai isi ulang untuk mobilitas tinggi.',
+                mechanismText: 'Papan mikrokontroler hemat daya di dalam sasis menggabungkan data mentah BB dan PB/TB dengan profil umur (bulan penuh) dan jenis kelamin di aplikasi. Aplikasi langsung menghitung Z-Score (BB/U, PB/U atau TB/U, BB/PB atau BB/TB, IMT/U) sesuai PMK No. 2 Tahun 2020, skoring risiko malnutrisi 4 pertanyaan STRONGkids, prediksi kurva AI 3–6 bulan ke depan, serta memicu rujukan tertutup PAGT/NCP ke Puskesmas bila terdeteksi risiko.',
+                proposalText: 'Mewujudkan portabilitas tinggi bagi kader Posyandu saat melakukan kunjungan rumah (sweeping) dan menjembatani deteksi dini proaktif sebelum anak jatuh melewati ambang batas -2 SD.'
+            }
+        ];
+
+        // Camera presets for smooth transitions
+        const CAMERA_PRESETS = {
+            hero:      { pos: new THREE.Vector3(4.3, 3.1, 4.6), target: new THREE.Vector3(0, 1.55, 0.1) },
+            oled:      { pos: new THREE.Vector3(0.0, 1.75, 3.35), target: new THREE.Vector3(0, 1.38, 1.25) },
+            handlebar: { pos: new THREE.Vector3(2.35, 2.65, 2.75), target: new THREE.Vector3(0, 2.05, 0.95) },
+            arch:      { pos: new THREE.Vector3(3.1, 3.65, 2.3), target: new THREE.Vector3(0, 2.85, -0.25) },
+            base:      { pos: new THREE.Vector3(3.4, 1.35, 3.2), target: new THREE.Vector3(0, 0.45, 0.1) },
+            internal:  { pos: new THREE.Vector3(3.2, 2.1, 3.1), target: new THREE.Vector3(0, 1.15, 0.1) }
+        };
+
+        // =========================================================================
+        // 2. THREE.JS SCENE SETUP & LIGHTING
+        // =========================================================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+
+        const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.copy(CAMERA_PRESETS.hero.pos);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.08;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.target.copy(CAMERA_PRESETS.hero.target);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.065;
+        controls.minDistance = 2.0;
+        controls.maxDistance = 10.5;
+        controls.maxPolarAngle = Math.PI / 2 - 0.03; // Prevent clipping below floor
+        controls.update();
+
+        // Studio Lighting Setup
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0xdbe7e7, 0.85);
+        hemiLight.position.set(0, 10, 0);
+        scene.add(hemiLight);
+
+        const keyLight = new THREE.DirectionalLight(0xfffcf5, 0.85);
+        keyLight.position.set(5, 8.5, 6);
+        keyLight.castShadow = true;
+        keyLight.shadow.mapSize.width = 2048;
+        keyLight.shadow.mapSize.height = 2048;
+        keyLight.shadow.camera.near = 1;
+        keyLight.shadow.camera.far = 25;
+        const d = 4.5;
+        keyLight.shadow.camera.left = -d;
+        keyLight.shadow.camera.right = d;
+        keyLight.shadow.camera.top = d;
+        keyLight.shadow.camera.bottom = -d;
+        keyLight.shadow.bias = -0.0005;
+        scene.add(keyLight);
+
+        const fillLight = new THREE.DirectionalLight(0xd9f2f0, 0.45);
+        fillLight.position.set(-6, 4, -4);
+        scene.add(fillLight);
+
+        const rimLight = new THREE.DirectionalLight(0xffffff, 0.35);
+        rimLight.position.set(0, 6, -6);
+        scene.add(rimLight);
+
+        // Soft Studio Floor Shadow Receiver + Subtle Grid Ring
+        const floorGeo = new THREE.PlaneGeometry(30, 30);
+        const floorMat = new THREE.ShadowMaterial({ opacity: 0.14 });
+        const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // Subtle medical-grade turntable ring under toy
+        const ringGeo = new THREE.RingGeometry(2.05, 2.09, 64);
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0x69b5b2, transparent: true, opacity: 0.25, side: THREE.DoubleSide });
+        const platformRing = new THREE.Mesh(ringGeo, ringMat);
+        platformRing.rotation.x = -Math.PI / 2;
+        platformRing.position.y = 0.002;
+        scene.add(platformRing);
+
+        // =========================================================================
+        // 3. PROCEDURAL MATERIALS & DYNAMIC OLED CANVAS TEXTURE
+        // =========================================================================
+        // Palette matching the 3D render: Pastel Teal, Warm Cream, Soft Coral, Matte Yellow
+        const outerMaterials = [];
+        function createPlasticMat(hex, roughness = 0.36, metalness = 0.03) {
+            const mat = new THREE.MeshStandardMaterial({
+                color: hex,
+                roughness: roughness,
+                metalness: metalness,
+                transparent: true,
+                opacity: 1.0
+            });
+            outerMaterials.push(mat);
+            return mat;
+        }
+
+        const matTeal       = createPlasticMat(0x69b5b2, 0.34);
+        const matTealDark   = createPlasticMat(0x529c99, 0.42);
+        const matCream      = createPlasticMat(0xf2e6cf, 0.38);
+        const matCoral      = createPlasticMat(0xe88b76, 0.35);
+        const matYellow     = createPlasticMat(0xf4c430, 0.45);
+        const matDarkEye    = createPlasticMat(0x2b2623, 0.20);
+        const matSensorLens = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.12, metalness: 0.6 });
+
+        // Dynamic HTML5 Canvas for Front Mini OLED Display
+        const oledCanvas = document.createElement('canvas');
+        oledCanvas.width = 512;
+        oledCanvas.height = 280;
+        const oledCtx = oledCanvas.getContext('2d');
+        const oledTexture = new THREE.CanvasTexture(oledCanvas);
+        oledTexture.anisotropy = 4;
+
+        let currentAgeMode = '0-24'; // '0-24' or '24+'
+        let isScanning = false;
+
+        function updateOLEDTexture(heightLabel, heightVal, weightVal, statusText = 'SIAP • BLE TERHUBUNG') {
+            const ctx = oledCtx;
+            // OLED deep black background
+            ctx.fillStyle = '#090d16';
+            ctx.fillRect(0, 0, 512, 280);
+
+            // Subtle inner bezel border
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(8, 8, 496, 264);
+
+            // Top status bar
+            ctx.fillStyle = isScanning ? '#38bdf8' : '#34d399';
+            ctx.beginPath();
+            ctx.arc(34, 34, 8, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 18px Inter, sans-serif';
+            ctx.fillText(`SIMETRI  |  ${statusText}`, 54, 40);
+
+            // Height / Length reading (PB or TB)
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = 'bold 66px monospace';
+            ctx.fillText(`${heightLabel}: ${heightVal}`, 32, 125);
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 30px sans-serif';
+            ctx.fillText('cm', 432, 125);
+
+            // Weight reading (BB)
+            ctx.fillStyle = '#67e8f9';
+            ctx.font = 'bold 66px monospace';
+            ctx.fillText(`BB: ${weightVal}`, 32, 205);
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 30px sans-serif';
+            ctx.fillText('kg', 432, 205);
+
+            // Bottom anti-stigma note
+            ctx.fillStyle = '#475569';
+            ctx.font = '600 16px sans-serif';
+            ctx.fillText('Z-Score & Status Gizi -> Aplikasi Pendamping', 32, 252);
+
+            oledTexture.needsUpdate = true;
+        }
+        updateOLEDTexture('PB', '75.7', ' 9.6');
+
+        // =========================================================================
+        // 4. BUILD THE 3D SIMETRI TOY PROTOTYPE (PROCEDURAL SMOOTH CAD GEOMETRY)
+        // =========================================================================
+        const toyRoot = new THREE.Group();
+        scene.add(toyRoot);
+
+        // Store clickable component groups for raycasting & highlighting
+        const componentGroups = {};
+        const clickableMeshes = [];
+
+        function registerPart(partId, group) {
+            componentGroups[partId] = group;
+            group.traverse((child) => {
+                if (child.isMesh) {
+                    child.userData.partId = partId;
+                    child.castShadow = true;
+                    child.receiveShadow = true;
+                    clickableMeshes.push(child);
+                }
+            });
+            toyRoot.add(group);
+        }
+
+        // Helper for rounded extruded shapes
+        function createRoundedRectShape(width, height, radius) {
+            const shape = new THREE.Shape();
+            const x = -width / 2;
+            const y = -height / 2;
+            shape.moveTo(x + radius, y);
+            shape.lineTo(x + width - radius, y);
+            shape.quadraticCurveTo(x + width, y, x + width, y + radius);
+            shape.lineTo(x + width, y + height - radius);
+            shape.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+            shape.lineTo(x + radius, y + height);
+            shape.quadraticCurveTo(x, y + height, x, y + height - radius);
+            shape.lineTo(x, y + radius);
+            shape.quadraticCurveTo(x, y, x + radius, y);
+            return shape;
+        }
+
+        // -------------------------------------------------------------------------
+        // PART 5: FLAT ANTI-SLIP WEIGHING BASE & INTERNAL LOAD CELLS
+        // -------------------------------------------------------------------------
+        const baseGroup = new THREE.Group();
+
+        // Rubber feet pads under platform
+        const footGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.08, 24);
+        [[-0.85, 0.04, -1.25], [0.85, 0.04, -1.25], [-0.85, 0.04, 1.25], [0.85, 0.04, 1.25]].forEach(([fx, fy, fz]) => {
+            const foot = new THREE.Mesh(footGeo, matTealDark);
+            foot.position.set(fx, fy, fz);
+            baseGroup.add(foot);
+        });
+
+        // Lower Teal Base Rim
+        const baseShape = createRoundedRectShape(2.35, 3.25, 0.55);
+        const lowerBaseGeo = new THREE.ExtrudeGeometry(baseShape, {
+            depth: 0.14, bevelEnabled: true, bevelSegments: 6, steps: 1, bevelSize: 0.06, bevelThickness: 0.05
+        });
+        lowerBaseGeo.rotateX(Math.PI / 2);
+        const lowerBase = new THREE.Mesh(lowerBaseGeo, matTeal);
+        lowerBase.position.y = 0.22;
+        baseGroup.add(lowerBase);
+
+        // Upper Cream Platform Deck
+        const upperBaseShape = createRoundedRectShape(2.26, 3.16, 0.52);
+        const upperBaseGeo = new THREE.ExtrudeGeometry(upperBaseShape, {
+            depth: 0.13, bevelEnabled: true, bevelSegments: 6, steps: 1, bevelSize: 0.05, bevelThickness: 0.05
+        });
+        upperBaseGeo.rotateX(Math.PI / 2);
+        const upperBase = new THREE.Mesh(upperBaseGeo, matCream);
+        upperBase.position.y = 0.35;
+        baseGroup.add(upperBase);
+
+        // Textured Green-Teal Anti-Slip Footrest Strips (Left & Right)
+        const padShape = createRoundedRectShape(0.38, 2.25, 0.18);
+        const padGeo = new THREE.ExtrudeGeometry(padShape, {
+            depth: 0.03, bevelEnabled: true, bevelSegments: 3, steps: 1, bevelSize: 0.015, bevelThickness: 0.015
+        });
+        padGeo.rotateX(Math.PI / 2);
+        [-0.84, 0.84].forEach((px) => {
+            const pad = new THREE.Mesh(padGeo, matTeal);
+            pad.position.set(px, 0.38, 0.05);
+            baseGroup.add(pad);
+
+            // Tactile anti-slip bumps
+            const bumpGeo = new THREE.SphereGeometry(0.018, 8, 8);
+            for (let bz = -0.85; bz <= 0.95; bz += 0.18) {
+                for (let bx = -0.09; bx <= 0.09; bx += 0.09) {
+                    const bump = new THREE.Mesh(bumpGeo, matTealDark);
+                    bump.position.set(px + bx, 0.395, bz);
+                    baseGroup.add(bump);
+                }
+            }
+        });
+
+        // 4 Internal Precision Load Cells (Visible in X-Ray mode or close inspection)
+        const loadCellMeshes = [];
+        const lcMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, metalness: 0.7, roughness: 0.25 });
+        const lcStrainMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3 });
+        [[-0.65, 0.24, -0.95], [0.65, 0.24, -0.95], [-0.65, 0.24, 0.95], [0.65, 0.24, 0.95]].forEach(([lx, ly, lz]) => {
+            const lcGroup = new THREE.Group();
+            const block = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, 0.16), lcMat);
+            const gauge = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.10, 16), lcStrainMat);
+            lcGroup.add(block, gauge);
+            lcGroup.position.set(lx, ly, lz);
+            baseGroup.add(lcGroup);
+            loadCellMeshes.push(block);
+        });
+
+        registerPart('base', baseGroup);
+
+        // -------------------------------------------------------------------------
+        // PART 4: CONTOURED ERGONOMIC SEAT, MAIN BODY & CORAL WHEEL PODS
+        // -------------------------------------------------------------------------
+        const seatGroup = new THREE.Group();
+
+        // Main Teal Sculpted Torso / Chassis
+        const bodyGeo = new THREE.BoxGeometry(1.16, 0.95, 2.25, 16, 16, 16);
+        // Smooth organic vertex deformation for rounded toy shell
+        const posAttr = bodyGeo.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+            let x = posAttr.getX(i);
+            let y = posAttr.getY(i);
+            let z = posAttr.getZ(i);
+            // Round corners & create saddle dip in the middle-back
+            const nx = x / 0.58;
+            const ny = y / 0.475;
+            const nz = z / 1.125;
+            const r = Math.sqrt(nx * nx * 0.65 + ny * ny * 0.65 + nz * nz * 0.35);
+            if (r > 0.85) {
+                const factor = 0.85 + (r - 0.85) * 0.45;
+                x /= (factor / 0.85);
+                y /= (factor / 0.85);
+            }
+            // Saddle contour dip around z = -0.15
+            if (y > 0.1 && z < 0.45 && z > -0.85) {
+                const dip = Math.cos(((z + 0.2) / 0.65) * (Math.PI / 2));
+                y -= Math.max(0, dip) * 0.24;
+            }
+            posAttr.setXYZ(i, x, y, z);
+        }
+        bodyGeo.computeVertexNormals();
+        const mainBody = new THREE.Mesh(bodyGeo, matTeal);
+        mainBody.position.set(0, 0.90, -0.05);
+        seatGroup.add(mainBody);
+
+        // Cream Front Chest Bib Panel (holds the OLED screen)
+        const chestGeo = new THREE.CylinderGeometry(0.56, 0.60, 0.96, 32, 1, false, -Math.PI * 0.48, Math.PI * 0.96);
+        const chestMesh = new THREE.Mesh(chestGeo, matCream);
+        chestMesh.position.set(0, 0.92, 0.84);
+        chestMesh.scale.set(1.0, 1.0, 0.85);
+        seatGroup.add(chestMesh);
+
+        // Soft Coral Ergonomic Saddle Cushion & Curved Backrest
+        const saddleBaseGeo = new THREE.SphereGeometry(0.62, 32, 24);
+        saddleBaseGeo.scale(0.95, 0.36, 1.18);
+        const saddleBase = new THREE.Mesh(saddleBaseGeo, matCoral);
+        saddleBase.position.set(0, 1.24, -0.18);
+        seatGroup.add(saddleBase);
+
+        // Sculpted Coral Backrest Support
+        const backrestGeo = new THREE.CylinderGeometry(0.54, 0.56, 0.68, 32, 1, false, Math.PI * 0.62, Math.PI * 0.76);
+        const backrest = new THREE.Mesh(backrestGeo, matCoral);
+        backrest.position.set(0, 1.48, -0.34);
+        backrest.rotation.x = -0.16;
+        seatGroup.add(backrest);
+
+        // Top smooth lip on backrest
+        const lipGeo = new THREE.TorusGeometry(0.53, 0.065, 16, 32, Math.PI * 0.76);
+        const lip = new THREE.Mesh(lipGeo, matCoral);
+        lip.rotation.x = Math.PI / 2 - 0.16;
+        lip.rotation.z = Math.PI * 0.12;
+        lip.position.set(0, 1.80, -0.39);
+        seatGroup.add(lip);
+
+        // 4 Decorative Rounded Coral Side Pods (Inspired by reference)
+        const podGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.22, 28, 1, false, 0, Math.PI);
+        podGeo.rotateZ(Math.PI / 2);
+        [
+            [-0.58, 0.42, 0.72],
+            [ 0.58, 0.42, 0.72],
+            [-0.58, 0.42, -0.78],
+            [ 0.58, 0.42, -0.78]
+        ].forEach(([wx, wy, wz]) => {
+            const pod = new THREE.Mesh(podGeo, matCoral);
+            pod.position.set(wx, wy, wz);
+            seatGroup.add(pod);
+        });
+
+        registerPart('seat', seatGroup);
+
+        // -------------------------------------------------------------------------
+        // PART 1: FRONT RECESSED MINI OLED SCREEN (ANTI-STIGMA DISPLAY)
+        // -------------------------------------------------------------------------
+        const oledGroup = new THREE.Group();
+
+        // Dark housing bezel
+        const bezelGeo = new THREE.BoxGeometry(0.58, 0.34, 0.08);
+        const bezelMesh = new THREE.Mesh(bezelGeo, matSensorLens);
+        bezelMesh.position.set(0, 1.24, 1.32);
+        bezelMesh.rotation.x = -0.22;
+        oledGroup.add(bezelMesh);
+
+        // Glowing OLED Screen Plane
+        const screenGeo = new THREE.PlaneGeometry(0.51, 0.28);
+        const screenMat = new THREE.MeshBasicMaterial({ map: oledTexture });
+        const screenMesh = new THREE.Mesh(screenGeo, screenMat);
+        screenMesh.position.set(0, 1.248, 1.362);
+        screenMesh.rotation.x = -0.22;
+        oledGroup.add(screenMesh);
+
+        registerPart('oled', oledGroup);
+
+        // -------------------------------------------------------------------------
+        // PART 2: CHARACTER HEAD & ERGONOMIC POSTURE HANDLEBARS
+        // -------------------------------------------------------------------------
+        const handlebarGroup = new THREE.Group();
+
+        // Cute Rounded Teal Animal Head
+        const headGeo = new THREE.SphereGeometry(0.56, 36, 32);
+        headGeo.scale(0.98, 1.04, 0.96);
+        const headMesh = new THREE.Mesh(headGeo, matTeal);
+        headMesh.position.set(0, 2.02, 0.96);
+        handlebarGroup.add(headMesh);
+
+        // Soft Cream Snout / Muzzle
+        const snoutGeo = new THREE.SphereGeometry(0.42, 32, 24);
+        snoutGeo.scale(1.05, 0.76, 0.88);
+        const snoutMesh = new THREE.Mesh(snoutGeo, matCream);
+        snoutMesh.position.set(0, 1.84, 1.25);
+        handlebarGroup.add(snoutMesh);
+
+        // Two Cute Rounded Ears
+        const earGeo = new THREE.SphereGeometry(0.14, 20, 20);
+        earGeo.scale(0.85, 1.25, 0.65);
+        [-0.26, 0.26].forEach((ex) => {
+            const ear = new THREE.Mesh(earGeo, matTeal);
+            ear.position.set(ex, 2.52, 0.88);
+            ear.rotation.z = ex > 0 ? -0.2 : 0.2;
+            handlebarGroup.add(ear);
+        });
+
+        // Friendly Eyes
+        const eyeGeo = new THREE.SphereGeometry(0.052, 16, 16);
+        eyeGeo.scale(0.85, 1.25, 0.6);
+        [-0.19, 0.19].forEach((ex) => {
+            const eye = new THREE.Mesh(eyeGeo, matDarkEye);
+            eye.position.set(ex, 2.13, 1.45);
+            handlebarGroup.add(eye);
+        });
+
+        // Subtle Coral Nostrils & Smile
+        const nostrilGeo = new THREE.SphereGeometry(0.026, 12, 12);
+        [-0.12, 0.12].forEach((nx) => {
+            const nostril = new THREE.Mesh(nostrilGeo, matCoral);
+            nostril.position.set(nx, 1.91, 1.59);
+            handlebarGroup.add(nostril);
+        });
+
+        const smileGeo = new THREE.TorusGeometry(0.10, 0.018, 12, 24, Math.PI * 0.75);
+        const smile = new THREE.Mesh(smileGeo, matCoral);
+        smile.position.set(0, 1.77, 1.57);
+        smile.rotation.z = Math.PI * 1.125;
+        smile.rotation.x = 0.25;
+        handlebarGroup.add(smile);
+
+        // Yellow Ergonomic Non-Slip Handlebars (Left & Right) + Grip Sensor Rings
+        const gripSensorRings = [];
+        const gripRingMat = new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x0284c7,
+            emissiveIntensity: 0.35,
+            roughness: 0.25
+        });
+
+        [-1, 1].forEach((side) => {
+            // Handlebar shaft
+            const shaftGeo = new THREE.CylinderGeometry(0.075, 0.082, 0.44, 24);
+            shaftGeo.rotateZ(Math.PI / 2);
+            const shaft = new THREE.Mesh(shaftGeo, matYellow);
+            shaft.position.set(side * 0.68, 2.08, 0.96);
+            handlebarGroup.add(shaft);
+
+            // End safety stopper knob
+            const knobGeo = new THREE.SphereGeometry(0.105, 20, 20);
+            knobGeo.scale(0.75, 1.0, 1.0);
+            const knob = new THREE.Mesh(knobGeo, matYellow);
+            knob.position.set(side * 0.90, 2.08, 0.96);
+            handlebarGroup.add(knob);
+
+            // Capacitive Touch / Grip Sensor Indicator Ring
+            const ringG = new THREE.TorusGeometry(0.083, 0.014, 12, 24);
+            ringG.rotateY(Math.PI / 2);
+            const ringM = new THREE.Mesh(ringG, gripRingMat);
+            ringM.position.set(side * 0.54, 2.08, 0.96);
+            handlebarGroup.add(ringM);
+            gripSensorRings.push(ringM);
+        });
+
+        registerPart('handlebar', handlebarGroup);
+
+        // -------------------------------------------------------------------------
+        // PART 3: REAR CURVED OVERHEAD HEIGHT SENSOR ARCH & OPTICAL BEAM
+        // -------------------------------------------------------------------------
+        const archGroup = new THREE.Group();
+
+        // Smooth curved tube path rising from rear chassis and curving forward over seat
+        const archCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0, 1.15, -0.82),
+            new THREE.Vector3(0, 2.25, -0.84),
+            new THREE.Vector3(0, 3.22, -0.78),
+            new THREE.Vector3(0, 3.55, -0.45),
+            new THREE.Vector3(0, 3.56, -0.05)
+        ]);
+        const archTubeGeo = new THREE.TubeGeometry(archCurve, 44, 0.16, 24, false);
+        archTubeGeo.scale(1.25, 1.0, 1.0); // Slightly wider sleek oval profile
+        const archTube = new THREE.Mesh(archTubeGeo, matTeal);
+        archGroup.add(archTube);
+
+        // Overhead Sensor Pod Housing
+        const podHeadGeo = new THREE.SphereGeometry(0.24, 28, 20);
+        podHeadGeo.scale(1.15, 0.58, 1.45);
+        const podHead = new THREE.Mesh(podHeadGeo, matTeal);
+        podHead.position.set(0, 3.56, 0.04);
+        archGroup.add(podHead);
+
+        // Downward-facing Optical/Ultrasonic Lens
+        const lensBezelGeo = new THREE.CylinderGeometry(0.11, 0.13, 0.06, 24);
+        const lensBezel = new THREE.Mesh(lensBezelGeo, matTealDark);
+        lensBezel.position.set(0, 3.43, 0.06);
+        archGroup.add(lensBezel);
+
+        const lensDomeGeo = new THREE.SphereGeometry(0.095, 24, 16, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5);
+        const lensDome = new THREE.Mesh(lensDomeGeo, matSensorLens);
+        lensDome.position.set(0, 3.42, 0.06);
+        archGroup.add(lensDome);
+
+        // Animated Measurement Laser / Ultrasonic Cone Beam (Visible during scan or arch focus)
+        const beamHeight = 2.15;
+        const beamGeo = new THREE.CylinderGeometry(0.05, 0.42, beamHeight, 32, 1, true);
+        const beamMat = new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.0,
+            side: THREE.DoubleSide,
+            depthWrite: false
+        });
+        const sensorBeam = new THREE.Mesh(beamGeo, beamMat);
+        sensorBeam.position.set(0, 3.40 - beamHeight / 2, 0.06);
+        archGroup.add(sensorBeam);
+
+        // Target calibration ring on seat surface
+        const targetRingGeo = new THREE.RingGeometry(0.14, 0.22, 32);
+        targetRingGeo.rotateX(-Math.PI / 2);
+        const targetRingMat = new THREE.MeshBasicMaterial({
+            color: 0x0ea5e9,
+            transparent: true,
+            opacity: 0.0,
+            side: THREE.DoubleSide
+        });
+        const targetRing = new THREE.Mesh(targetRingGeo, targetRingMat);
+        targetRing.position.set(0, 1.36, 0.06);
+        archGroup.add(targetRing);
+
+        registerPart('arch', archGroup);
+
+        // -------------------------------------------------------------------------
+        // PART 6: INTERNAL MICROCONTROLLER, BLE MODULE & RECHARGEABLE BATTERY
+        // -------------------------------------------------------------------------
+        const internalGroup = new THREE.Group();
+
+        // Main PCB Board
+        const pcbMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.35, metalness: 0.3 });
+        const pcb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.05, 0.72), pcbMat);
+        pcb.position.set(0, 0.85, 0.15);
+        internalGroup.add(pcb);
+
+        // ESP32 / BLE Wireless Chip Shield
+        const chipMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.85, roughness: 0.2 });
+        const bleChip = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.26), chipMat);
+        bleChip.position.set(-0.10, 0.89, 0.25);
+        internalGroup.add(bleChip);
+
+        // Rechargeable LiFePO4 Battery Pack (for Posyandu Sweeping portability)
+        const battMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.3 });
+        const battery = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.48), battMat);
+        battery.position.set(0, 0.65, -0.15);
+        internalGroup.add(battery);
+
+        // Internal Sensor Data Harness Wires connecting Load Cells & Arch to PCB
+        const wireMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
+        const wireCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0, 0.86, -0.15),
+            new THREE.Vector3(0, 0.95, -0.65),
+            new THREE.Vector3(0, 1.25, -0.82)
+        ]);
+        const wireMesh = new THREE.Mesh(new THREE.TubeGeometry(wireCurve, 20, 0.018, 8, false), wireMat);
+        internalGroup.add(wireMesh);
+
+        registerPart('internal', internalGroup);
+
+        // =========================================================================
+        // 5. INTERACTIVITY: RAYCASTING, HOTSPOT PINS, X-RAY & SCAN SIMULATION
+        // =========================================================================
+        let selectedPartId = 'oled';
+        let isXRayMode = false;
+        let isPanelCollapsed = false;
+
+        // Smooth camera interpolation targets
+        let targetCamPos = CAMERA_PRESETS.hero.pos.clone();
+        let targetLookAt = CAMERA_PRESETS.hero.target.clone();
+        let isCameraAnimating = false;
+
+        // Build UI Lists (Desktop Sidebar + Mobile Pills + 3D Floating Hotspot Pins)
+        const desktopListEl = document.getElementById('desktop-part-list');
+        const mobilePillsEl = document.getElementById('mobile-part-pills');
+        const hotspotsLayer = document.getElementById('hotspots-layer');
+        const hotspotElements = {};
+
+        PARTS_DATA.forEach((part) => {
+            // Desktop sidebar button
+            const btn = document.createElement('button');
+            btn.id = `nav-btn-${part.id}`;
+            btn.onclick = () => selectPart(part.id, true);
+            btn.className = 'w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-all hover:bg-slate-100 text-slate-700';
+            btn.innerHTML = `
+                <span class="w-5 h-5 rounded-lg bg-[#69b5b2]/20 text-[#3c827f] font-bold text-[11px] flex items-center justify-center shrink-0">${part.num}</span>
+                <span class="truncate">${part.shortName}</span>
+            `;
+            desktopListEl.appendChild(btn);
+
+            // Mobile horizontal pill
+            const pill = document.createElement('button');
+            pill.id = `mob-pill-${part.id}`;
+            pill.onclick = () => selectPart(part.id, true);
+            pill.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap bg-slate-100 text-slate-600 shrink-0';
+            pill.textContent = `${part.num}. ${part.shortName}`;
+            mobilePillsEl.appendChild(pill);
+
+            // Floating 3D Hotspot Pin
+            const pin = document.createElement('button');
+            pin.className = 'hotspot-pin pointer-events-auto group';
+            pin.onclick = (e) => {
+                e.stopPropagation();
+                selectPart(part.id, true);
+            };
+            pin.innerHTML = `
+                <div class="relative flex items-center">
+                    <span class="pin-pulse absolute w-7 h-7 rounded-full bg-[#69b5b2]/60"></span>
+                    <div class="pin-core relative w-7 h-7 rounded-full bg-[#69b5b2] text-white font-display font-bold text-xs flex items-center justify-center border-2 border-white shadow-md transition-all">
+                        ${part.num}
+                    </div>
+                    <span class="ml-1.5 px-2 py-0.5 rounded-md bg-slate-900/85 text-white text-[10px] font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity shadow-sm pointer-events-none">
+                        ${part.shortName}
+                    </span>
+                </div>
+            `;
+            hotspotsLayer.appendChild(pin);
+            hotspotElements[part.id] = pin;
+        });
+
+        function selectPart(partId, moveCamera = false) {
+            selectedPartId = partId;
+            const part = PARTS_DATA.find(p => p.id === partId);
+            if (!part) return;
+
+            // Expand inspector if collapsed
+            if (isPanelCollapsed) toggleInspectorCollapse();
+
+            // Update Inspector Content
+            document.getElementById('part-badge-num').textContent = part.num;
+            document.getElementById('part-category').textContent = part.category;
+            document.getElementById('part-title').textContent = part.title;
+            document.getElementById('part-function').textContent = part.functionText;
+            document.getElementById('part-mechanism').textContent = part.mechanismText;
+            document.getElementById('part-proposal').textContent = part.proposalText;
+
+            // Update Active States on Desktop List, Mobile Pills & Hotspots
+            PARTS_DATA.forEach((p) => {
+                const isAct = p.id === partId;
+                const dBtn = document.getElementById(`nav-btn-${p.id}`);
+                if (dBtn) {
+                    dBtn.className = isAct
+                        ? 'w-full text-left px-2.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2.5 transition-all bg-[#69b5b2] text-white shadow-sm'
+                        : 'w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-all hover:bg-slate-100 text-slate-700';
+                    dBtn.querySelector('span').className = isAct
+                        ? 'w-5 h-5 rounded-lg bg-white text-[#4a9491] font-bold text-[11px] flex items-center justify-center shrink-0'
+                        : 'w-5 h-5 rounded-lg bg-[#69b5b2]/20 text-[#3c827f] font-bold text-[11px] flex items-center justify-center shrink-0';
+                }
+
+                const mPill = document.getElementById(`mob-pill-${p.id}`);
+                if (mPill) {
+                    mPill.className = isAct
+                        ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap bg-[#69b5b2] text-white shrink-0'
+                        : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap bg-slate-100 text-slate-600 shrink-0';
+                }
+
+                const pin = hotspotElements[p.id];
+                if (pin) {
+                    pin.classList.toggle('active', isAct);
+                }
+            });
+
+            // Auto-enable X-Ray if user selects internal IoT module or load cells
+            if ((partId === 'internal' || partId === 'base') && !isXRayMode && partId === 'internal') {
+                setXRayState(true);
+            }
+
+            // Show optical beam preview when inspecting height sensor arch
+            if (!isScanning) {
+                sensorBeam.material.opacity = partId === 'arch' ? 0.22 : 0.0;
+                targetRing.material.opacity = partId === 'arch' ? 0.45 : 0.0;
+            }
+
+            if (moveCamera && part.cameraPreset) {
+                focusCameraPreset(part.cameraPreset);
+            }
+        }
+
+        function focusCameraPreset(presetName) {
+            const preset = CAMERA_PRESETS[presetName];
+            if (!preset) return;
+            targetCamPos.copy(preset.pos);
+            targetLookAt.copy(preset.target);
+            isCameraAnimating = true;
+
+            if (presetName === 'internal' && !isXRayMode) {
+                setXRayState(true);
+            }
+
+            // Highlight active camera preset button
+            document.querySelectorAll('.cam-btn').forEach(btn => {
+                const match = btn.getAttribute('onclick').includes(`'${presetName}'`);
+                btn.className = match
+                    ? 'cam-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-[#69b5b2] text-white transition-all whitespace-nowrap'
+                    : 'cam-btn px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 transition-all whitespace-nowrap';
+            });
+        }
+
+        function setXRayState(enabled) {
+            isXRayMode = enabled;
+            const btn = document.getElementById('btn-xray');
+            if (isXRayMode) {
+                btn.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all bg-slate-800 text-white shadow-sm';
+                outerMaterials.forEach(mat => {
+                    mat.opacity = 0.28;
+                    mat.depthWrite = false;
+                });
+            } else {
+                btn.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all bg-slate-100 hover:bg-slate-200 text-slate-700';
+                outerMaterials.forEach(mat => {
+                    mat.opacity = 1.0;
+                    mat.depthWrite = true;
+                });
+            }
+        }
+
+        function toggleXRay() {
+            setXRayState(!isXRayMode);
+            showToast(isXRayMode ? 'Mode X-Ray Aktif: Menampilkan 4 Load Cell, PCB BLE & Baterai' : 'Mode Tampilan Bodi Normal');
+        }
+
+        function toggleInspectorCollapse() {
+            isPanelCollapsed = !isPanelCollapsed;
+            const body = document.getElementById('inspector-body');
+            const icon = document.getElementById('icon-collapse');
+            if (isPanelCollapsed) {
+                body.classList.add('hidden');
+                icon.style.transform = 'rotate(180deg)';
+            } else {
+                body.classList.remove('hidden');
+                icon.style.transform = 'rotate(0deg)';
+            }
+        }
+
+        // Age group toggle for Dual-Display simulation (0-24 mo PB vs >24 mo TB)
+        function setAgeGroup(group) {
+            currentAgeMode = group;
+            const btn024 = document.getElementById('age-0-24');
+            const btn24p = document.getElementById('age-24-plus');
+
+            if (group === '0-24') {
+                btn024.className = 'px-2 py-0.5 rounded-md bg-[#69b5b2] text-white transition-all';
+                btn24p.className = 'px-2 py-0.5 rounded-md text-slate-600 hover:text-slate-900 transition-all';
+                updateOLEDTexture('PB', '75.7', ' 9.6', 'USIA 12 BLN (DUDUK)');
+                document.getElementById('sim-toy-height').textContent = 'PB: 75.7 cm';
+                document.getElementById('sim-toy-weight').textContent = 'BB: 9.6 kg';
+                document.getElementById('sim-app-zscore').textContent = 'PB/U: 0.0 SD (Normal WHO)';
+                document.getElementById('sim-app-strong').textContent = 'STRONGkids: Skor 0 (Rendah)';
+                document.getElementById('sim-app-ai').textContent = 'AI 3-6 Bln: Kurva Optimal';
+            } else {
+                btn24p.className = 'px-2 py-0.5 rounded-md bg-[#69b5b2] text-white transition-all';
+                btn024.className = 'px-2 py-0.5 rounded-md text-slate-600 hover:text-slate-900 transition-all';
+                updateOLEDTexture('TB', '88.2', '12.4', 'USIA 28 BLN (BERDIRI)');
+                document.getElementById('sim-toy-height').textContent = 'TB: 88.2 cm';
+                document.getElementById('sim-toy-weight').textContent = 'BB: 12.4 kg';
+                document.getElementById('sim-app-zscore').textContent = 'TB/U: -1.35 SD (Waspada Dini)';
+                document.getElementById('sim-app-strong').textContent = 'STRONGkids: Skor 2 (Sedang)';
+                document.getElementById('sim-app-ai').textContent = 'AI Alert: Rujukan PAGT Puskesmas';
+            }
+        }
+
+        // Live 3-Second Biometric Measurement Simulation
+        function triggerScanSimulation() {
+            if (isScanning) return;
+            isScanning = true;
+            const btnText = document.getElementById('btn-simulate-text');
+            btnText.textContent = 'Memindai Sensor...';
+            showToast('Balita menggenggam gagang -> Sensor beban & jarak aktif!');
+
+            // Turn grip sensor rings emerald green
+            gripRingMat.color.setHex(0x10b981);
+            gripRingMat.emissive.setHex(0x059669);
+            gripRingMat.emissiveIntensity = 1.2;
+
+            // Activate downward optical/ultrasonic beam
+            sensorBeam.material.opacity = 0.35;
+            targetRing.material.opacity = 0.75;
+
+            updateOLEDTexture(currentAgeMode === '0-24' ? 'PB' : 'TB', ' --.-', ' --.-', 'MENGUNCI POSTUR...');
+
+            setTimeout(() => {
+                isScanning = false;
+                btnText.textContent = 'Simulasi Ukur Balita';
+                setAgeGroup(currentAgeMode);
+                gripRingMat.color.setHex(0x38bdf8);
+                gripRingMat.emissive.setHex(0x0284c7);
+                gripRingMat.emissiveIntensity = 0.35;
+                sensorBeam.material.opacity = selectedPartId === 'arch' ? 0.22 : 0.0;
+                targetRing.material.opacity = selectedPartId === 'arch' ? 0.45 : 0.0;
+                showToast('Pengukuran Selesai! Angka fisik tampil di mainan, Z-Score terkirim ke Aplikasi.');
+            }, 2600);
+        }
+
+        let toastTimeout;
+        function showToast(msg) {
+            const banner = document.getElementById('toast-banner');
+            document.getElementById('toast-text').textContent = msg;
+            banner.style.opacity = '1';
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                banner.style.opacity = '0';
+            }, 3400);
+        }
+
+        // =========================================================================
+        // 6. POINTER CLICK / TAP RAYCASTING ON 3D MODEL
+        // =========================================================================
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+        let downPos = { x: 0, y: 0 };
+
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+            downPos = { x: e.clientX, y: e.clientY };
+            isCameraAnimating = false; // Allow user manual override immediately
+        });
+
+        renderer.domElement.addEventListener('pointerup', (e) => {
+            const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+            if (dist > 6) return; // Ignore orbit drags
+
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+            raycaster.setFromCamera(pointer, camera);
+            const intersects = raycaster.intersectObjects(clickableMeshes, false);
+            if (intersects.length > 0) {
+                const hitPartId = intersects[0].object.userData.partId;
+                if (hitPartId) {
+                    selectPart(hitPartId, false);
+                }
+            }
+        });
+
+        // Update 2D screen positions of 3D floating hotspot pins
+        function updateHotspotPositions() {
+            const widthHalf = window.innerWidth / 2;
+            const heightHalf = window.innerHeight / 2;
+
+            PARTS_DATA.forEach((part) => {
+                const pin = hotspotElements[part.id];
+                if (!pin) return;
+
+                const pos = part.hotspotOffset.clone();
+                // Apply subtle idle float sync with toyRoot
+                pos.y += toyRoot.position.y;
+                pos.project(camera);
+
+                const isBehind = pos.z > 1;
+                const x = (pos.x * widthHalf) + widthHalf;
+                const y = -(pos.y * heightHalf) + heightHalf;
+
+                if (isBehind || x < 20 || x > window.innerWidth - 20 || y < 60 || y > window.innerHeight - 60) {
+                    pin.style.opacity = '0';
+                    pin.style.pointerEvents = 'none';
+                } else {
+                    pin.style.opacity = '1';
+                    pin.style.pointerEvents = 'auto';
+                    pin.style.left = `${x}px`;
+                    pin.style.top = `${y}px`;
+                }
+            });
+        }
+
+        // =========================================================================
+        // 7. RESPONSIVE RESIZE & ANIMATION LOOP
+        // =========================================================================
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const elapsed = clock.getElapsedTime();
+
+            // Subtle breathing levitation when idle
+            toyRoot.position.y = Math.sin(elapsed * 1.4) * 0.012;
+
+            // Animate optical beam pulse during active scan
+            if (isScanning) {
+                sensorBeam.material.opacity = 0.25 + Math.sin(elapsed * 14) * 0.14;
+                targetRing.scale.setScalar(0.9 + Math.sin(elapsed * 10) * 0.18);
+            } else {
+                targetRing.scale.setScalar(1.0);
+            }
+
+            // Smooth camera preset transition
+            if (isCameraAnimating) {
+                camera.position.lerp(targetCamPos, 0.075);
+                controls.target.lerp(targetLookAt, 0.075);
+                if (camera.position.distanceTo(targetCamPos) < 0.03 && controls.target.distanceTo(targetLookAt) < 0.03) {
+                    isCameraAnimating = false;
+                }
+            }
+
+            controls.update();
+            updateHotspotPositions();
+            renderer.render(scene, camera);
+        }
+
+        // Initialize default view on load
+        window.onload = function () {
+            selectPart('oled', false);
+            animate();
+        };
+    </script>
+</body>
+</html>
